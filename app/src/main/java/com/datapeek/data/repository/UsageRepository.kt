@@ -5,6 +5,7 @@ import com.datapeek.data.model.Carrier
 import com.datapeek.data.model.UsageError
 import com.datapeek.data.model.UsageException
 import com.datapeek.data.model.UsageSnapshot
+import com.datapeek.data.model.UsageSource
 import com.datapeek.data.provider.CarrierProvider
 import com.datapeek.data.provider.MockProvider
 import com.datapeek.widget.DataUsageWidget
@@ -13,6 +14,7 @@ import com.datapeek.worker.UsageRefreshScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -56,6 +58,12 @@ class UsageRepository(
 
     suspend fun isAuthenticated(): Boolean =
         (overrideProvider ?: providers[_activeCarrier.value.name])?.isAuthenticated() == true
+
+    suspend fun canRefreshInBackground(): Boolean {
+        if (overrideProvider != null) return false
+        val cached = snapshot.first()
+        return (cached != null && cached.source != UsageSource.MOCK) || isAuthenticated()
+    }
 
     suspend fun markAuthenticated() {
         (overrideProvider ?: providers[_activeCarrier.value.name])?.markAuthenticated()
@@ -107,7 +115,7 @@ class UsageRepository(
 
     suspend fun setAutoRefreshMinutes(minutes: Long) {
         UsageCacheStore.setAutoRefreshMinutes(context, minutes)
-        UsageRefreshScheduler.ensureConfigured(context)
+        UsageRefreshScheduler.applySettings(context)
     }
 
     suspend fun autoRefreshMinutes() = UsageCacheStore.readAutoRefreshMinutes(context)
@@ -116,13 +124,17 @@ class UsageRepository(
 
     suspend fun setAutoRefreshEnabled(enabled: Boolean) {
         UsageCacheStore.setAutoRefreshEnabled(context, enabled)
-        UsageRefreshScheduler.ensureConfigured(context)
+        UsageRefreshScheduler.applySettings(context)
     }
 
     suspend fun isRefreshDue() = UsageCacheStore.readRefreshDue(context)
 
     suspend fun clearRefreshDue() {
         UsageCacheStore.clearRefreshDue(context)
+    }
+
+    suspend fun recordBackgroundAttempt(attemptedAt: Instant, result: String, refreshDue: Boolean) {
+        UsageCacheStore.recordBackgroundAttempt(context, attemptedAt, result, refreshDue)
     }
 
     suspend fun recordRefreshTrigger(trigger: String) {

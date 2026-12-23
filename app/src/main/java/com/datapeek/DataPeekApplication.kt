@@ -30,7 +30,7 @@ class DataPeekApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            UsageRefreshScheduler.ensureConfigured(this@DataPeekApplication)
+            UsageRefreshScheduler.ensureScheduled(this@DataPeekApplication)
         }
     }
 }

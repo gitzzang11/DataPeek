@@ -67,9 +67,7 @@ internal class UsageViewModel(
         }
         scope.launch {
             repository.trackedUsage.collect { (snapshot, ledger) ->
-                _state.update {
-                    it.copy(snapshot = snapshot, carrier = snapshot?.carrier ?: it.carrier, ledger = ledger)
-                }
+                _state.update { it.withTrackedUsage(snapshot, ledger) }
             }
         }
         scope.launch {
@@ -497,6 +495,19 @@ internal class UsageViewModel(
             ),
         )
         return true
+    }
+}
+
+/** A newer snapshot this screen did not request came from the background worker, so the session works. */
+internal fun HomeUiState.withTrackedUsage(tracked: UsageSnapshot?, ledger: UsageLedger): HomeUiState {
+    val updated = copy(snapshot = tracked, carrier = tracked?.carrier ?: carrier, ledger = ledger)
+    val previous = snapshot
+    val refreshedInBackground = !isRefreshing && !isMockData && tracked != null && previous != null &&
+        tracked.fetchedAt > previous.fetchedAt
+    return if (refreshedInBackground) {
+        updated.copy(isAuthenticated = true, sessionStatus = SessionStatus.AUTHENTICATED, errorMessage = null)
+    } else {
+        updated
     }
 }
 

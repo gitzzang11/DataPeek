@@ -39,7 +39,7 @@ internal fun SettingsScreen(
         }
         OneUiSectionTitle("사용량 업데이트")
         OneUiGroup {
-            OneUiSwitchRow("자동 새로고침", "앱을 열면 최신 사용량을 확인해요",
+            OneUiSwitchRow("자동 새로고침", "앱을 열지 않아도 최신 사용량을 확인해요",
                 checked = state.autoRefreshEnabled, onChange = onAutoRefreshChanged)
             OneUiDivider()
             OneUiSettingRow("새로고침 주기",
@@ -47,7 +47,7 @@ internal fun SettingsScreen(
                     ?: "${state.autoRefreshMinutes}분" else "사용 안 함",
                 onClick = if (state.autoRefreshEnabled) ({ showIntervals = true }) else null)
         }
-        Text("백그라운드에서는 갱신 필요 여부를 표시하고, 통신사 사용량은 앱을 열 때 조회해요. Android 절전 정책에 따라 갱신 시각이 달라질 수 있어요.",
+        Text("정한 주기마다 통신사 사용량을 조회해 위젯에 반영해요. Android 절전 정책에 따라 갱신 시각이 늦어질 수 있어요.",
             modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OneUiSectionTitle("사용 기록")

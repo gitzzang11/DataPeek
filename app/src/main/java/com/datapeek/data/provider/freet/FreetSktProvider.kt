@@ -26,7 +26,11 @@ class FreetSktProvider(
         !CookieManager.getInstance().getCookie(USAGE_URL).isNullOrBlank()
     }
 
-    override suspend fun markAuthenticated() = sessionStorage.markAuthenticated()
+    override suspend fun markAuthenticated() {
+        sessionStorage.markAuthenticated()
+        // Background refresh runs in a later process, which only sees cookies already written to disk.
+        withContext(Dispatchers.IO) { CookieManager.getInstance().flush() }
+    }
 
     override suspend fun fetchUsage(): Result<UsageSnapshot> {
         if (!sessionStorage.isAuthenticated()) {
@@ -78,9 +82,7 @@ class FreetSktProvider(
 
     override suspend fun logout() = sessionStorage.clear()
 
-    // Freet authentication is hosted by the Activity's WebView pipeline. A headless
-    // Worker cannot safely provide the same WebView lifecycle and session boundary.
-    override fun supportsBackgroundRefresh() = false
+    override fun supportsBackgroundRefresh() = true
 
     companion object {
         const val LOGIN_URL = "https://www.freet.co.kr/login"

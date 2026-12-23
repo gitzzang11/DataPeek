@@ -185,13 +185,17 @@ object UsageCacheStore {
     suspend fun readRefreshing(context: Context): Boolean =
         context.usageDataStore.data.first()[refreshingKey] ?: false
 
-    suspend fun markBackgroundRefreshDue(
+    suspend fun markBackgroundRefreshDue(context: Context) =
+        recordBackgroundAttempt(context, Instant.now(), BACKGROUND_DEFERRED_RESULT, refreshDue = true)
+
+    suspend fun recordBackgroundAttempt(
         context: Context,
-        attemptedAt: Instant = Instant.now(),
-        result: String = BACKGROUND_DEFERRED_RESULT,
+        attemptedAt: Instant,
+        result: String,
+        refreshDue: Boolean,
     ) {
         context.usageDataStore.edit { preferences ->
-            preferences[refreshDueKey] = true
+            preferences[refreshDueKey] = refreshDue
             preferences[lastBackgroundAttemptKey] = attemptedAt.toString()
             preferences[lastBackgroundResultKey] = result
             preferences[lastRefreshTriggerKey] = "BACKGROUND"

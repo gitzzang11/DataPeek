@@ -70,7 +70,12 @@ import com.datapeek.ui.FreetLoginNavigationAction
 import com.datapeek.ui.FreetLoginNavigationPolicy
 import com.datapeek.ui.FreetCallbackUriValidator
 import com.datapeek.ui.FreetUsageApiProbeResult
-import com.datapeek.ui.decodeEvaluateJavascriptString
+import com.datapeek.ui.applyFreetUsageSettings
+import com.datapeek.ui.bodyScript
+import com.datapeek.ui.freetUsageHttpErrorProbe
+import com.datapeek.ui.inspectFreetUsageCallback
+import com.datapeek.ui.shouldFallbackToHtml
+import com.datapeek.ui.url
 import com.datapeek.ui.FreetUsageRefreshCoordinator
 import com.datapeek.ui.FreetUsageRefreshDiagnostics
 import com.datapeek.ui.FreetUsageRefreshTarget
@@ -80,12 +85,7 @@ import com.datapeek.ui.canCancelLoginFlowOnBack
 import com.datapeek.ui.DoubleBackExitController
 import com.datapeek.ui.RootBackAction
 import com.datapeek.ui.appScreenBackDestination
-import com.datapeek.ui.isSuccessfulUsage
 import com.datapeek.ui.isHomeRoot
-import com.datapeek.ui.requiresLogin
-import com.datapeek.ui.toUsageErrorOrNull
-import com.datapeek.ui.inspectFreetUsageApiBody
-import com.datapeek.ui.inspectFreetUsageHtmlBody
 import com.datapeek.ui.FreetLoginLayoutPolicy
 import com.datapeek.ui.developerToolAccess
 import com.datapeek.ui.FreetOAuthPocCoordinator
@@ -437,19 +437,10 @@ private fun DataPeekApp(
                 jsonStructure = probe.jsonStructure,
             )
         }
-        val terminalHostFailure = probe.failureReason in setOf(
-            FreetUsageRefreshFailureReason.REFRESH_HOST_UNAVAILABLE,
-            FreetUsageRefreshFailureReason.API_WEBVIEW_CREATE_FAILED,
-            FreetUsageRefreshFailureReason.API_WEBVIEW_ATTACH_FAILED,
-            FreetUsageRefreshFailureReason.API_NAVIGATION_TIMEOUT,
-            FreetUsageRefreshFailureReason.REFRESH_SUPERSEDED,
-        )
         if (
             request?.id == requestId &&
             request.target == FreetUsageRefreshTarget.JSON_API &&
-            !probe.isSuccessfulUsage() &&
-            probe.toUsageErrorOrNull()?.requiresLogin() != true &&
-            !terminalHostFailure &&
+            probe.shouldFallbackToHtml() &&
             freetUsageRefreshCoordinator.fallbackToHtml(requestId)
         ) {
             return@probeHandler
@@ -620,27 +611,7 @@ private fun DataPeekApp(
                             handleFreetUsageProbe(requestId, probe)
                         },
                         onHttpError = { requestId, status ->
-                            handleFreetUsageProbe(
-                                requestId,
-                                FreetUsageApiProbeResult(
-                                    response = when (status) {
-                                        401 -> UsageApiResponseStatus.HTTP_401
-                                        403 -> UsageApiResponseStatus.HTTP_403
-                                        else -> UsageApiResponseStatus.OTHER_ERROR
-                                    },
-                                    parserStatus = if (status == 401 || status == 403) {
-                                        PocStatus.FAIL
-                                    } else {
-                                        PocStatus.NOT_TESTED
-                                    },
-                                    httpStatus = status,
-                                    failureReason = when (status) {
-                                        401 -> FreetUsageRefreshFailureReason.API_HTTP_401
-                                        403 -> FreetUsageRefreshFailureReason.API_HTTP_403
-                                        else -> FreetUsageRefreshFailureReason.API_HTTP_ERROR
-                                    },
-                                ),
-                            )
+                            handleFreetUsageProbe(requestId, freetUsageHttpErrorProbe(status))
                         },
                         onWebViewAttached = { requestId, attached ->
                             freetUsageRefreshCoordinator.onApiWebViewAttached(requestId, attached)
@@ -1182,15 +1153,7 @@ private fun FreetUsageApiWebView(
             WebView(viewContext).apply {
                 alpha = 0f
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = false
-                settings.builtInZoomControls = false
-                settings.displayZoomControls = false
+                applyFreetUsageSettings()
 
                 fun deliver(result: FreetUsageApiProbeResult) {
                     if (delivered.value) return
@@ -1206,13 +1169,7 @@ private fun FreetUsageApiWebView(
                         navigationRequestPending = true
                         navigationStarted.value = true
                         runCatching {
-                            loadUrl(
-                                if (target == FreetUsageRefreshTarget.JSON_API) {
-                                    FreetSktProvider.USAGE_API_URL
-                                } else {
-                                    FreetSktProvider.USAGE_URL
-                                },
-                            )
+                            loadUrl(target.url)
                         }.onSuccess {
                             onNavigationRequested(attemptId)
                         }.onFailure {
@@ -1278,47 +1235,19 @@ private fun FreetUsageApiWebView(
                         }
 
                         fun deliverBody(encodedBody: String?) {
-                            val decoded = decodeEvaluateJavascriptString(encodedBody)
-                            val body = decoded.body
-                            if (body == null) {
+                            val result = inspectFreetUsageCallback(encodedBody, target, usageParser, htmlParser)
+                            if (result.bodyDiagnostics?.bodyDecoded == PocStatus.SUCCESS) {
+                                onBodyReceived(attemptId)
+                            } else {
                                 onBodyReadFailed(attemptId)
-                                deliver(
-                                    FreetUsageApiProbeResult(
-                                        response = UsageApiResponseStatus.API_BODY_READ_FAILED,
-                                        parserStatus = PocStatus.FAIL,
-                                        bodyDiagnostics = decoded.diagnostics,
-                                    ),
-                                )
-                                return
                             }
-                            onBodyReceived(attemptId)
-                            val result = if (target == FreetUsageRefreshTarget.JSON_API) {
-                                    inspectFreetUsageApiBody(
-                                        body = body,
-                                        parser = usageParser,
-                                        httpStatus = 200,
-                                    )
-                                } else {
-                                    inspectFreetUsageHtmlBody(
-                                        body = body,
-                                        parser = htmlParser,
-                                        httpStatus = 200,
-                                    )
-                                }
-                            deliver(result.copy(bodyDiagnostics = decoded.diagnostics))
+                            deliver(result)
                         }
 
                         runCatching {
                             bodyReadStarted.value = true
                             onBodyReadStarted(attemptId)
-                            view.evaluateJavascript(
-                                if (target == FreetUsageRefreshTarget.JSON_API) {
-                                    "document.body && document.body.innerText || ''"
-                                } else {
-                                    "document.documentElement && document.documentElement.outerHTML || ''"
-                                },
-                                ::deliverBody,
-                            )
+                            view.evaluateJavascript(target.bodyScript, ::deliverBody)
                         }.onFailure {
                             onBodyReadFailed(attemptId)
                             deliver(

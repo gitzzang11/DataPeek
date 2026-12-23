@@ -105,7 +105,7 @@ flowchart LR
 - API endpoint: `GET https://api.freet.co.kr/mypage/usage`
 - HTML fallback: `GET https://www.freet.co.kr/mypage/usage`
 - 실제 조회는 로그인 WebView와 같은 Android WebView Cookie store를 사용합니다.
-- WorkManager는 background에서 headless WebView를 실행하지 않고 갱신 필요 상태를 기록합니다.
+- WorkManager는 설정한 주기마다 화면에 붙지 않은 WebView로 같은 API와 HTML fallback을 조회합니다. Cookie는 WebView 저장소에만 두며, 실패하면 마지막 정상 데이터를 유지하고 다음에 앱을 열 때 다시 조회합니다.
 
 ## 기술 스택
 
@@ -132,7 +132,7 @@ app/src/main/java/com/datapeek/
 │   └── session/        # Keystore 기반 세션 표식
 ├── ui/                 # Compose 화면과 로그인 흐름
 ├── widget/             # Glance 위젯, 반응형 정책, 인스턴스별 설정
-└── worker/             # WorkManager 예약과 foreground 갱신 신호
+└── worker/             # WorkManager 예약과 백그라운드 사용량 조회
 ```
 
 ## 요구 환경
@@ -219,7 +219,7 @@ GitHub Actions는 push와 pull request마다 다음 작업을 실행합니다.
 ## 현재 제약
 
 - WorkManager의 주기는 Android 정책상 정확한 시각 실행을 보장하지 않습니다.
-- 앱이 열리지 않은 상태의 실제 Freet WebView 서버 갱신은 Galaxy E2E 검증이 추가로 필요합니다.
+- 로그인된 실제 계정의 백그라운드 갱신은 Galaxy E2E 검증이 추가로 필요합니다.
 - Galaxy One UI를 우선 검증 대상으로 삼지만 Samsung 전용 API에는 의존하지 않습니다.
 
 ---
