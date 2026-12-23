@@ -27,7 +27,7 @@ internal fun SettingsScreen(
     var versionTapCount by rememberSaveable { mutableIntStateOf(0) }
     var developerMessage by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(state.developerModeEnabled) { versionTapCount = 0; developerMessage = null }
-    val intervals = listOf(30L to "30분", 60L to "1시간", 180L to "3시간", 360L to "6시간", 0L to "수동")
+    val intervals = listOf(15L to "15분", 30L to "30분", 60L to "1시간", 180L to "3시간", 360L to "6시간", 0L to "수동")
     OneUiScreen(title = "설정", onBack = onBack) {
         OneUiSectionTitle("통신사 계정")
         OneUiGroup {
